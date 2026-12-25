@@ -4,9 +4,9 @@
 // the Netlify image CDN, at most 2400px wide (the cap in Lightbox.astro), but
 // the CDN will render any size or format it is asked for.
 //
-// Do NOT add /images/* to the paths here. The image CDN fetches its source
-// files through edge functions, so refusing direct requests for the originals
-// also answers every resized photo with a 403 (seen on a deploy preview).
+// The image CDN fetches its source files through edge functions, so refusing
+// every request for an original also answers every resized photo with a 403
+// (seen on a deploy preview). Its reads are therefore marked and let through.
 //
 // Plain JavaScript, no imports, so Netlify's Deno runtime and the Node unit
 // tests can both load it.
@@ -50,18 +50,36 @@ export function isOversizedRender(url) {
   return !(width > 0 && width <= MAX_WIDTH && height > 0 && height <= MAX_HEIGHT);
 }
 
-export default function limitPhotoRenders(request) {
-  if (!isOversizedRender(new URL(request.url))) {
-    return; // fall through to the site
-  }
-  return new Response('Forbidden\n', {
+const refuse = () =>
+  new Response('Forbidden\n', {
     status: 403,
     headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
   });
+
+/** Marks the image CDN's own reads of a source file. Not a secret, just never published. */
+const CDN_READ = 'image-cdn-read';
+
+export default function limitPhotoRenders(request, context) {
+  const url = new URL(request.url);
+  // Trial: originals are only closed on deploy previews until proven there.
+  const closeOriginals = context?.deploy?.context === 'deploy-preview';
+
+  if (url.pathname.startsWith('/images/')) {
+    const closed = closeOriginals && isGalleryPhoto(url.pathname) && !url.searchParams.has(CDN_READ);
+    return closed ? refuse() : undefined;
+  }
+
+  if (isOversizedRender(url)) return refuse();
+  if (!closeOriginals) return;
+
+  const source = new URL(url.searchParams.get('url') ?? '', url);
+  if (!isGalleryPhoto(source.pathname) || source.searchParams.has(CDN_READ)) return;
+  url.searchParams.set('url', `${source.pathname}?${CDN_READ}=1`);
+  return url; // rewrite to the same render, with the source read marked
 }
 
 export const config = {
-  path: '/.netlify/images',
+  path: ['/images/*', '/.netlify/images'],
   // A crash here must never take the photos down; skip the check instead.
   onError: 'bypass',
 };

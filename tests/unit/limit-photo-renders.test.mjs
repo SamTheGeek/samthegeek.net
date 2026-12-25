@@ -45,12 +45,27 @@ describe('limitPhotoRenders edge function', () => {
     test(`allows ${path}`, () => assert.equal(get(path), undefined));
   }
 
-  test('runs only on the image CDN, never on the source files it reads', () => {
-    // Refusing /images/* breaks every resized photo: the CDN's own source
-    // fetch goes through edge functions.
-    assert.equal(config.path, '/.netlify/images');
-    assert.equal(config.onError, 'bypass');
+  const preview = { deploy: { context: 'deploy-preview' } };
+  const getOn = (context, path) => limitPhotoRenders(new Request(new URL(path, 'https://samthegeek.net')), context);
+
+  test('previews refuse originals but let marked image CDN reads through', () => {
+    assert.equal(getOn(preview, photo).status, 403);
+    const rewritten = getOn(preview, cdn(photo, '&w=800&h=533'));
+    assert.equal(rewritten.pathname, '/.netlify/images');
+    assert.equal(rewritten.searchParams.get('w'), '800');
+    const source = rewritten.searchParams.get('url');
+    assert.equal(source, `${photo}?image-cdn-read=1`);
+    assert.equal(getOn(preview, source), undefined);
+    assert.equal(getOn(preview, rewritten.href), undefined, 'rewriting must not loop');
+    assert.equal(getOn(preview, '/images/about/profile-720.webp'), undefined);
   });
+
+  test('production does not close the originals yet', () => {
+    assert.equal(getOn({ deploy: { context: 'production' } }, photo), undefined);
+    assert.equal(getOn(undefined, photo), undefined);
+  });
+
+  test('never fails the request', () => assert.equal(config.onError, 'bypass'));
 
   test('allows as much width as the lightbox asks for', async () => {
     const lightbox = await readFile(new URL('../../src/components/Lightbox.astro', import.meta.url), 'utf8');
