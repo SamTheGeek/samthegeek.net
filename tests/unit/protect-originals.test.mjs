@@ -1,13 +1,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import limitPhotoRenders, { MAX_WIDTH, config } from '../../netlify/edge-functions/limit-photo-renders.js';
+import protectOriginals, { MAX_WIDTH, config } from '../../netlify/edge-functions/protect-originals.js';
 
-const get = (path) => limitPhotoRenders(new Request(new URL(path, 'https://samthegeek.net')));
+const get = (path) => protectOriginals(new Request(new URL(path, 'https://samthegeek.net')));
 const cdn = (source, rest = '') => `/.netlify/images?url=${encodeURIComponent(source)}${rest}`;
 const photo = '/images/japan/DSCF1.webp';
 
-describe('limitPhotoRenders edge function', () => {
+describe('protectOriginals edge function', () => {
   const refused = [
     cdn('/images/a-future-gallery/DSCF1.webp'),
     cdn('/images//japan/DSCF1.webp'),
@@ -42,27 +42,23 @@ describe('limitPhotoRenders edge function', () => {
     cdn('/images/%E0%A4%A', '&w=1'),
   ];
   for (const path of allowed) {
-    test(`allows ${path}`, () => assert.equal(get(path), undefined));
+    test(`allows ${path}`, () => assert.notEqual(get(path)?.status, 403));
   }
 
-  const preview = { deploy: { context: 'deploy-preview' } };
-  const getOn = (context, path) => limitPhotoRenders(new Request(new URL(path, 'https://samthegeek.net')), context);
+  test('refuses originals but lets marked image CDN reads through', () => {
+    assert.equal(get(photo).status, 403);
+    assert.equal(get('/images/a-future-gallery/DSCF1.webp').status, 403);
+    assert.equal(get('/images/%6Aapan/DSCF1.webp').status, 403);
+    assert.equal(get('/images/about/profile-720.webp'), undefined);
+    assert.equal(get('/images/blog/2022/what-even-is-a-car/generic-ioniq.webp'), undefined);
 
-  test('previews refuse originals but let marked image CDN reads through', () => {
-    assert.equal(getOn(preview, photo).status, 403);
-    const rewritten = getOn(preview, cdn(photo, '&w=800&h=533'));
+    const rewritten = get(cdn(photo, '&w=800&h=533'));
     assert.equal(rewritten.pathname, '/.netlify/images');
     assert.equal(rewritten.searchParams.get('w'), '800');
     const source = rewritten.searchParams.get('url');
     assert.equal(source, `${photo}?image-cdn-read=1`);
-    assert.equal(getOn(preview, source), undefined);
-    assert.equal(getOn(preview, rewritten.href), undefined, 'rewriting must not loop');
-    assert.equal(getOn(preview, '/images/about/profile-720.webp'), undefined);
-  });
-
-  test('production does not close the originals yet', () => {
-    assert.equal(getOn({ deploy: { context: 'production' } }, photo), undefined);
-    assert.equal(getOn(undefined, photo), undefined);
+    assert.equal(get(source), undefined);
+    assert.equal(get(rewritten.href), undefined, 'rewriting must not loop');
   });
 
   test('never fails the request', () => assert.equal(config.onError, 'bypass'));

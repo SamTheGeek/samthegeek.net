@@ -1,4 +1,5 @@
-// Refuse image CDN renders of gallery photos bigger than the site ever uses.
+// Keep the full-size gallery photos from being downloaded: refuse direct requests
+// for the originals, and image CDN renders bigger than the site ever uses.
 //
 // The gallery originals average ~5 MB. The site only shows resized copies from
 // the Netlify image CDN, at most 2400px wide (the cap in Lightbox.astro), but
@@ -59,18 +60,15 @@ const refuse = () =>
 /** Marks the image CDN's own reads of a source file. Not a secret, just never published. */
 const CDN_READ = 'image-cdn-read';
 
-export default function limitPhotoRenders(request, context) {
+export default function protectOriginals(request) {
   const url = new URL(request.url);
-  // Trial: originals are only closed on deploy previews until proven there.
-  const closeOriginals = context?.deploy?.context === 'deploy-preview';
 
   if (url.pathname.startsWith('/images/')) {
-    const closed = closeOriginals && isGalleryPhoto(url.pathname) && !url.searchParams.has(CDN_READ);
+    const closed = isGalleryPhoto(url.pathname) && !url.searchParams.has(CDN_READ);
     return closed ? refuse() : undefined;
   }
 
   if (isOversizedRender(url)) return refuse();
-  if (!closeOriginals) return;
 
   const source = new URL(url.searchParams.get('url') ?? '', url);
   if (!isGalleryPhoto(source.pathname) || source.searchParams.has(CDN_READ)) return;
