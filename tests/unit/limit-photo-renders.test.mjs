@@ -1,18 +1,20 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import protectOriginals, { MAX_WIDTH, config } from '../../netlify/edge-functions/protect-originals.js';
+import limitPhotoRenders, { MAX_WIDTH, config } from '../../netlify/edge-functions/limit-photo-renders.js';
 
-const get = (path) => protectOriginals(new Request(new URL(path, 'https://samthegeek.net')));
+const get = (path) => limitPhotoRenders(new Request(new URL(path, 'https://samthegeek.net')));
 const cdn = (source, rest = '') => `/.netlify/images?url=${encodeURIComponent(source)}${rest}`;
 const photo = '/images/japan/DSCF1.webp';
 
-describe('protectOriginals edge function', () => {
+describe('limitPhotoRenders edge function', () => {
   const refused = [
-    photo,
-    '/images/a-future-gallery/DSCF1.webp',
-    '/images//japan/DSCF1.webp',
-    '/images/%6Aapan/DSCF1.webp',
+    cdn('/images/a-future-gallery/DSCF1.webp'),
+    cdn('/images//japan/DSCF1.webp'),
+    cdn('/images/%6Aapan/DSCF1.webp'),
+    cdn(photo, '&w=2400&h=10000'),
+    cdn(photo, '&w=2400&h=4000&fit=fill'),
+    cdn(photo, '&w=2400&fm=png'),
     cdn(photo),
     cdn(photo, '&w=6000&h=4000'),
     cdn(photo, '&h=4000'),
@@ -36,16 +38,17 @@ describe('protectOriginals edge function', () => {
     cdn(photo, '&w=1200&fm=webp'),
     cdn(photo, `&w=${MAX_WIDTH}`),
     cdn('/images/about/profile-720.webp', '&fm=webp'),
-    '/images/about/profile-720.webp',
-    '/images/blog/2022/what-even-is-a-car/generic-ioniq.webp',
-    '/images/%E0%A4%A',
+    cdn(photo, '&w=1200&h=4686&dpl=abc'),
+    cdn('/images/%E0%A4%A', '&w=1'),
   ];
   for (const path of allowed) {
     test(`allows ${path}`, () => assert.equal(get(path), undefined));
   }
 
-  test('covers originals and the image CDN, and never fails the request', () => {
-    assert.deepEqual(config.path, ['/images/*', '/.netlify/images']);
+  test('runs only on the image CDN, never on the source files it reads', () => {
+    // Refusing /images/* breaks every resized photo: the CDN's own source
+    // fetch goes through edge functions.
+    assert.equal(config.path, '/.netlify/images');
     assert.equal(config.onError, 'bypass');
   });
 
