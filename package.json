@@ -17,7 +17,7 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/netlify": "^8.2.15",
+    "@astrojs/netlify": "^8.3.0",
     "@netlify/blobs": "^11.1.13",
     "astro": "^7.5.2"
   },
