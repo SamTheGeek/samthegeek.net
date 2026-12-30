@@ -83,6 +83,13 @@ npm run preview
 - Prefer asserting on `dist/` output or real behaviour over grepping source files; shared loaders live in `tests/helpers.mjs`.
 - CI (`.github/workflows/ci.yml`) runs a browser-free `checks` job for script/content changes and a `build` job (build, dist checks, Playwright) for site changes.
 
+## Dependency Updates and CodeQL
+
+- Dependabot opens one PR per ecosystem each week (npm, GitHub Actions), plus one for security fixes. `dependabot-automerge.yaml` turns on auto-merge, and the `main` ruleset merges it once the required checks pass.
+- One package that can't be installed blocks the whole group. Ignore it in `.github/dependabot.yml`, with a comment saying when to take the entry out.
+- Merges made by that workflow start no `push` workflows, so `codeql.yml` also scans `main` weekly, and can be run by hand.
+- CodeQL only sees the directories in its `sparse-checkout` list. Add any new directory that holds code.
+
 ## Build Output Safety
 
 Builds include a verification step that fails if documentation or scripts appear in `dist/`.
