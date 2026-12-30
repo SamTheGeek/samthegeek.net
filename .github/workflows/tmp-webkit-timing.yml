@@ -1,0 +1,33 @@
+name: TMP WebKit timing
+on: { pull_request: { branches: [main] } }
+permissions: { contents: read }
+jobs:
+  webkit:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { v: ubuntu-plain, os: ubuntu-latest }
+          - { v: ubuntu-unsafe-io, os: ubuntu-latest }
+          - { v: macos, os: macos-latest }
+    name: tmp ${{ matrix.v }}
+    runs-on: ${{ matrix.os }}
+    env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { filter: 'blob:none', sparse-checkout-cone-mode: false, sparse-checkout: "/*\n!/public/images/\n" }
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc, package-manager-cache: false }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+      - name: dpkg tuning
+        if: matrix.v == 'ubuntu-unsafe-io'
+        run: |
+          echo force-unsafe-io | sudo tee /etc/dpkg/dpkg.cfg.d/ci
+          echo 'path-exclude=/usr/share/man/*' | sudo tee -a /etc/dpkg/dpkg.cfg.d/ci
+          sudo rm -f /var/lib/man-db/auto-update
+      - name: install webkit
+        run: npx playwright install ${{ matrix.v != 'macos' && '--with-deps' || '' }} webkit
+      - name: test webkit
+        run: npm run test:e2e:ci -- --project=webkit
