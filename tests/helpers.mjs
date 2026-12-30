@@ -134,11 +134,12 @@ export const resolveDistPath = (distFiles, sitePath) => {
 
 const decodeEntities = (value) =>
   value
-    .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
+    .replace(/&gt;/g, '>')
+    // Last, or `&amp;lt;` would be decoded twice.
+    .replace(/&amp;/g, '&');
 
 /** Attributes of every `<tag ...>` in the HTML, as plain objects. */
 export const findTags = (html, tag) =>
