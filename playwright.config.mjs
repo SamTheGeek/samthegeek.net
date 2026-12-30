@@ -26,8 +26,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      // GitHub's runners come with Chrome, so CI doesn't download Chromium.
-      use: { ...devices['Desktop Chrome'], channel: isCI ? 'chrome' : undefined },
+      use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'webkit',

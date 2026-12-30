@@ -71,6 +71,17 @@ jobs:
             /*
             !/public/images/
 
+      # Playwright's own image has both browsers and their ~190 system packages.
+      # Pulling it takes half as long as installing those, and it overlaps with
+      # the steps below. The tag has to match @playwright/test.
+      - name: Start pulling the Playwright image
+        if: steps.filter.outputs.site_any_changed == 'true'
+        run: |
+          version=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)
+          image="mcr.microsoft.com/playwright:v$version-noble"
+          echo "PLAYWRIGHT_IMAGE=$image" >> "$GITHUB_ENV"
+          nohup docker pull --quiet "$image" > /dev/null 2>&1 &
+
       # No npm or browser cache: caches saved by a pull request can't be read
       # by the next one, so they cost more to save than they gave back.
       - name: Use Node.js
@@ -84,14 +95,6 @@ jobs:
       - name: Install dependencies
         if: steps.filter.outputs.checks_any_changed == 'true' || steps.filter.outputs.site_any_changed == 'true'
         run: npm ci --no-audit --no-fund
-
-      # WebKit needs ~190 system packages, the slowest step by far, so it
-      # installs while the build and the Chrome tests run.
-      - name: Start installing WebKit
-        if: steps.filter.outputs.site_any_changed == 'true'
-        run: |
-          nohup sh -c 'npx playwright install --with-deps webkit; echo $? > "$RUNNER_TEMP/webkit.exit"' \
-            > "$RUNNER_TEMP/webkit.log" 2>&1 &
 
       - name: Run unit and data tests
         if: steps.filter.outputs.checks_any_changed == 'true' || steps.filter.outputs.site_any_changed == 'true'
@@ -109,18 +112,9 @@ jobs:
         if: steps.filter.outputs.site_any_changed == 'true'
         run: npm run test:dist
 
-      - name: Run Playwright tests in Chrome
+      # `docker run` waits for the pull above, or does it if that failed.
+      - name: Run Playwright tests
         if: steps.filter.outputs.site_any_changed == 'true'
-        run: npm run test:e2e:ci -- --project=chromium
-
-      - name: Wait for WebKit
-        if: steps.filter.outputs.site_any_changed == 'true'
-        timeout-minutes: 5
         run: |
-          until [ -f "$RUNNER_TEMP/webkit.exit" ]; do sleep 0.5; done
-          tail -n 20 "$RUNNER_TEMP/webkit.log"
-          exit "$(cat "$RUNNER_TEMP/webkit.exit")"
-
-      - name: Run Playwright tests in WebKit
-        if: steps.filter.outputs.site_any_changed == 'true'
-        run: npm run test:e2e:ci -- --project=webkit
+          docker run --rm --init --ipc=host -e CI -e GITHUB_ACTIONS \
+            -v "$PWD:/work" -w /work "$PLAYWRIGHT_IMAGE" npm run test:e2e:ci

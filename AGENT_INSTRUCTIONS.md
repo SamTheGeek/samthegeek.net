@@ -81,7 +81,7 @@ npm run preview
 - `npx playwright test`: browser-only behaviour (`tests/e2e/`) in Chromium and WebKit, served from `dist/` by `tests/e2e/static-server.mjs`.
 - `npm run build` gates on the data suite only, so Netlify deploys fail on broken gallery/blog data.
 - Prefer asserting on `dist/` output or real behaviour over grepping source files; shared loaders live in `tests/helpers.mjs`.
-- CI (`.github/workflows/ci.yml`) is one job, `ci-passed`, which the `main` ruleset requires. Script/content changes run only `npm test`; site changes also run the build, the dist checks and Playwright. WebKit's slow system packages install in the background meanwhile. Check the step timings before adding a job, a cache or a dependency.
+- CI (`.github/workflows/ci.yml`) is one job, `ci-passed`, which the `main` ruleset requires. Script/content changes run only `npm test`; site changes also run the build, the dist checks and Playwright. Playwright runs in its own Docker image, pulled in the background meanwhile. Check the step timings before adding a job, a cache or a dependency.
 - Each engine-independent browser test runs in Chromium only; WebKit covers the lightbox, layout and blog behaviour.
 
 ## Dependency Updates and CodeQL
