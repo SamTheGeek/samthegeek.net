@@ -4,6 +4,8 @@ const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
   fullyParallel: true,
+  // Playwright defaults to half the cores; these tests mostly wait on timers.
+  workers: '100%',
   forbidOnly: isCI,
   testDir: './tests/e2e',
   timeout: 30000,
@@ -24,7 +26,8 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      // GitHub's runners come with Chrome, so CI doesn't download Chromium.
+      use: { ...devices['Desktop Chrome'], channel: isCI ? 'chrome' : undefined },
     },
     {
       name: 'webkit',

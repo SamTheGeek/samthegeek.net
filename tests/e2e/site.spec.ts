@@ -26,6 +26,9 @@ const openFirstPhoto = async (page: Page, slug = 'copenhagen') => {
 };
 
 test.describe('every gallery', () => {
+  // Every gallery shares one component, which the lightbox tests below cover in
+  // both engines; this only looks for a gallery whose data breaks it.
+  test.skip(({ browserName }) => browserName !== 'chromium', 'one engine is enough');
   test.use({ viewport: desktop });
 
   for (const { slug } of galleries) {
@@ -43,14 +46,10 @@ test.describe('every gallery', () => {
 test.describe('lightbox', () => {
   test.use({ viewport: desktop });
 
-  test('shows the cached CDN thumbnail immediately', async ({ page }) => {
-    await openFirstPhoto(page);
-    await expect(page.locator('#lightbox-image')).toHaveAttribute('src', /\/\.netlify\/images/);
-  });
-
-  test('opening sets ?photo= and closing removes it', async ({ page }) => {
+  test('opening shows the CDN thumbnail and sets ?photo=, closing removes it', async ({ page }) => {
     const filename = galleries.find((g) => g.slug === 'copenhagen')!.data.images[0].src.split('/').pop()!;
     await openFirstPhoto(page);
+    await expect(page.locator('#lightbox-image')).toHaveAttribute('src', /\/\.netlify\/images/);
     await expect.poll(() => photoParam(page)).toBe(filename.replace(/\.[^.]+$/, '.webp'));
     await page.keyboard.press('Escape');
     await expect(lightbox(page)).not.toHaveClass(/active/);
@@ -64,12 +63,6 @@ test.describe('lightbox', () => {
     await expect(lightbox(page)).toHaveClass(/active/);
     const baseName = filename.replace(/\.[^.]+$/, '');
     await expect(page.locator('#lightbox-image')).toHaveAttribute('src', new RegExp(`${baseName}\\.(jpe?g|webp)`));
-  });
-
-  test('the close button closes it', async ({ page }) => {
-    await openFirstPhoto(page);
-    await page.locator('.lightbox-close').click();
-    await expect(lightbox(page)).not.toHaveClass(/active/);
   });
 
   test('clicking the backdrop closes it, clicking the controls does not', async ({ page }) => {
@@ -111,7 +104,7 @@ test.describe('lightbox', () => {
   test.describe('on a phone', () => {
     test.use({ viewport: phone });
 
-    test('opens and closes', async ({ page }) => {
+    test('opens, and the close button closes it', async ({ page }) => {
       await openFirstPhoto(page);
       await page.locator('.lightbox-close').click();
       await expect(lightbox(page)).not.toHaveClass(/active/);

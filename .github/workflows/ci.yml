@@ -8,15 +8,23 @@ on:
     branches:
       - main
 
+# A new push makes the run for the previous one pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  changes:
+  # One job on purpose: setup costs more than the checks, so splitting them
+  # over several runners was slower. The `main` ruleset requires a check with
+  # this name, so it always runs, and skips what the change can't affect.
+  ci-passed:
     runs-on: ubuntu-latest
-    outputs:
-      # Anything that can change the built site: build + Playwright.
-      site: ${{ steps.filter.outputs.site_any_changed }}
-      # Scripts, content and their tests: the browser-free unit/data suite.
-      checks: ${{ steps.filter.outputs.checks_any_changed }}
+    timeout-minutes: 10
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
     steps:
+      # `site`: anything that can change the built site: build + Playwright.
+      # `checks`: scripts, content and their tests: the unit and data suites.
       - name: Check for relevant changes
         id: filter
         uses: tj-actions/changed-files@v47
@@ -51,55 +59,10 @@ jobs:
               - .github/workflows/ci.yml
               - .github/workflows/rotate-images.yml
 
-  checks:
-    needs: changes
-    if: needs.changes.outputs.checks == 'true' || needs.changes.outputs.site == 'true'
-    runs-on: ubuntu-latest
-    steps:
+      # Everything but the ~2GB of gallery images: the data tests look those up
+      # via the API.
       - name: Checkout
-        uses: actions/checkout@v7
-        # Root files, the code and tests, and robots.txt; not the ~2GB of
-        # gallery images under public/. The edge-function test reads
-        # netlify/ and public/robots.txt.
-        with:
-          filter: blob:none
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/*/
-            /src/
-            /scripts/
-            /tests/
-            /.github/
-            /netlify/
-            /public/robots.txt
-
-      - name: Use Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          check-latest: true
-          cache: npm
-
-      - name: Install dependencies
-        env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        run: npm ci
-
-      # Images are not checked out; the data tests look them up via the API.
-      - name: Run unit and data tests
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm test
-
-  build:
-    needs: changes
-    if: needs.changes.outputs.site == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      # Everything but the ~2GB of gallery images: the built site still needs
-      # the rest of public/ (favicons) for its internal-link check.
-      - name: Checkout
+        if: steps.filter.outputs.checks_any_changed == 'true' || steps.filter.outputs.site_any_changed == 'true'
         uses: actions/checkout@v7
         with:
           filter: blob:none
@@ -108,60 +71,56 @@ jobs:
             /*
             !/public/images/
 
+      # No npm or browser cache: caches saved by a pull request can't be read
+      # by the next one, so they cost more to save than they gave back.
       - name: Use Node.js
+        if: steps.filter.outputs.checks_any_changed == 'true' || steps.filter.outputs.site_any_changed == 'true'
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           check-latest: true
-          cache: npm
+          package-manager-cache: false
 
       - name: Install dependencies
+        if: steps.filter.outputs.checks_any_changed == 'true' || steps.filter.outputs.site_any_changed == 'true'
+        run: npm ci --no-audit --no-fund
+
+      # WebKit needs ~190 system packages, the slowest step by far, so it
+      # installs while the build and the Chrome tests run.
+      - name: Start installing WebKit
+        if: steps.filter.outputs.site_any_changed == 'true'
+        run: |
+          nohup sh -c 'npx playwright install --with-deps webkit; echo $? > "$RUNNER_TEMP/webkit.exit"' \
+            > "$RUNNER_TEMP/webkit.log" 2>&1 &
+
+      - name: Run unit and data tests
+        if: steps.filter.outputs.checks_any_changed == 'true' || steps.filter.outputs.site_any_changed == 'true'
         env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-        run: npm ci
-
-      - name: Cache Playwright browser binaries
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
-
-      # --with-deps installs the system libraries WebKit needs on the runner;
-      # the browser binaries themselves come from the cache when it hits.
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium webkit
-
-      - name: Create public directory
-        run: mkdir -p public
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm test
 
       - name: Build site
+        if: steps.filter.outputs.site_any_changed == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run build
 
       - name: Check built site
+        if: steps.filter.outputs.site_any_changed == 'true'
         run: npm run test:dist
 
-      - name: Run Playwright tests
-        run: npm run test:e2e:ci
+      - name: Run Playwright tests in Chrome
+        if: steps.filter.outputs.site_any_changed == 'true'
+        run: npm run test:e2e:ci -- --project=chromium
 
-  ci-passed:
-    runs-on: ubuntu-latest
-    if: always()
-    needs: [changes, checks, build]
-    steps:
-      - name: Check job results
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          CHECKS_RESULT: ${{ needs.checks.result }}
-          BUILD_RESULT: ${{ needs.build.result }}
+      - name: Wait for WebKit
+        if: steps.filter.outputs.site_any_changed == 'true'
+        timeout-minutes: 5
         run: |
-          for result in "$CHANGES_RESULT" "$CHECKS_RESULT" "$BUILD_RESULT"; do
-            if [[ "$result" == "failure" || "$result" == "cancelled" ]]; then
-              echo "A required job failed or was cancelled (changes: $CHANGES_RESULT, checks: $CHECKS_RESULT, build: $BUILD_RESULT)"
-              exit 1
-            fi
-          done
-          echo "CI passed (checks: $CHECKS_RESULT, build: $BUILD_RESULT)"
+          until [ -f "$RUNNER_TEMP/webkit.exit" ]; do sleep 0.5; done
+          tail -n 20 "$RUNNER_TEMP/webkit.log"
+          exit "$(cat "$RUNNER_TEMP/webkit.exit")"
+
+      - name: Run Playwright tests in WebKit
+        if: steps.filter.outputs.site_any_changed == 'true'
+        run: npm run test:e2e:ci -- --project=webkit
