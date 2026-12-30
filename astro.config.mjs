@@ -30,6 +30,9 @@ export default defineConfig({
       // breakpoints are dropped and the 900px-min-width desktop layout sticks on
       // phones. Pin the target to keep the pre-Astro-7 `max-width` output.
       cssTarget: ['chrome87', 'edge88', 'firefox78', 'safari14'],
+      // Builds on Netlify (and only there) import @netlify/blobs, which isn't
+      // installed; without this they fail with exit code 2. CI can't catch it.
+      rollupOptions: { external: ['@netlify/blobs'] },
     },
   },
 });
