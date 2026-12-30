@@ -1,8 +1,23 @@
 name: Dependabot auto-merge
 
+# Turns on GitHub auto-merge for Dependabot PRs as soon as they open. The
+# "Protect Main Branch" ruleset gates the merge itself: it waits for the
+# required checks, so this job doesn't poll for them.
+#
+# The trigger must stay `pull_request`: GitHub blocks `pull_request_target` on
+# public repositories by default. `labeled` is left out because Dependabot adds
+# its labels one by one, and each one started another run.
+#
+# Nothing here needs the PR's code, so never check it out: this job's token can
+# write.
+#
+# GitHub starts no `push` workflows for merges made with GITHUB_TOKEN. Anything
+# that must run on main after a Dependabot merge needs its own trigger, like
+# the schedule in codeql.yml.
+
 on:
   pull_request:
-    types: [opened, reopened, synchronize, labeled, ready_for_review]
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: write
@@ -11,9 +26,7 @@ permissions:
 jobs:
   enable-automerge:
     runs-on: ubuntu-latest
-    if: >
-      github.actor == 'dependabot[bot]' &&
-      contains(github.event.pull_request.labels.*.name, 'automerge')
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
       - name: Enable auto-merge
         run: gh pr merge --auto --squash "$PR_URL"

@@ -4,6 +4,8 @@ const isCI = Boolean(process.env.CI);
 
 export default defineConfig({
   fullyParallel: true,
+  // Playwright defaults to half the cores; these tests mostly wait on timers.
+  workers: '100%',
   forbidOnly: isCI,
   testDir: './tests/e2e',
   timeout: 30000,

@@ -14,12 +14,16 @@ updates:
     labels:
       - "dependencies"
       - "automerge"
+    # One PR for everything. A package that matches no group gets a PR of its
+    # own, so keep the pattern at "*". A group covers version updates unless it
+    # says otherwise, which is why security updates need a second one.
     groups:
-      astro:
-        patterns:
-          - "astro*"
-      dev-dependencies:
-        dependency-type: "development"
+      npm:
+        applies-to: version-updates
+        patterns: ["*"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -28,5 +32,10 @@ updates:
     labels:
       - "dependencies"
       - "automerge"
-
-
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns: ["*"]
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ["*"]

@@ -49,7 +49,7 @@ Note: The dev server can fail to bind under restricted sandbox permissions; it s
 
 ## Technology Stack
 
-- **Framework**: Astro (static site generator)
+- **Framework**: Astro (static site generator). Fully static, with no Netlify adapter: `src/image-service.mjs` builds the image CDN URLs, and `astro dev` serves the original photos in their place
 - **Node Version**: the 24.x line via `.nvmrc` (read by NVM, GitHub Actions and Netlify); CI uses `check-latest` so each run picks up the newest 24.x security patch
 - **Deployment**: Netlify (via GitHub Actions)
 - **SSL**: Let's Encrypt
@@ -81,7 +81,15 @@ npm run preview
 - `npx playwright test`: browser-only behaviour (`tests/e2e/`) in Chromium and WebKit, served from `dist/` by `tests/e2e/static-server.mjs`.
 - `npm run build` gates on the data suite only, so Netlify deploys fail on broken gallery/blog data.
 - Prefer asserting on `dist/` output or real behaviour over grepping source files; shared loaders live in `tests/helpers.mjs`.
-- CI (`.github/workflows/ci.yml`) runs a browser-free `checks` job for script/content changes and a `build` job (build, dist checks, Playwright) for site changes.
+- CI (`.github/workflows/ci.yml`) is one job, `ci-passed`, which the `main` ruleset requires. Script/content changes run only `npm test`; site changes also run the build, the dist checks and Playwright. Playwright runs in its own Docker image, pulled in the background meanwhile. Check the step timings before adding a job, a cache or a dependency.
+- Each engine-independent browser test runs in Chromium only; WebKit covers the lightbox, layout and blog behaviour.
+
+## Dependency Updates and CodeQL
+
+- Dependabot opens one PR per ecosystem each week (npm, GitHub Actions), plus one for security fixes. `dependabot-automerge.yaml` turns on auto-merge, and the `main` ruleset merges it once the required checks pass.
+- One package that can't be installed blocks the whole group. Ignore it in `.github/dependabot.yml`, with a comment saying when to take the entry out.
+- Merges made by that workflow start no `push` workflows, so `codeql.yml` also scans `main` weekly, and can be run by hand.
+- CodeQL only sees the directories in its `sparse-checkout` list. Add any new directory that holds code.
 
 ## Build Output Safety
 
