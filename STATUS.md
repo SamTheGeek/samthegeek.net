@@ -52,6 +52,7 @@ This file is the single source of truth for current status, progress, and next t
 13. Fix the lightbox map embed to make it use mapbox styled to look like the website
 14. Accessibility and performance audit (beyond current automated checks).
 15. Make the photos WebP for faster loading, maintaining a jpeg fallback. Create a pipeline that automatically converts + extracts metadata using github actions whenever a new photo or photos is checked in — automatically creating a gallery page if that exists at the same time. This script should only run after a PR is merged with those photos, opening a new PR with the new gallery + converted images. Tests should be updated to handle these kinds of cases. Also we need a workflow that will convert all the existing images and open a new PR, but this should only be run manually.
+16. Move the photo gallery and lightbox into a package shared with sargaux.com and margauxancel.com. Plan and open decisions: `Docs/PHOTO_GALLERY_PACKAGE_PLAN.md`.
 
 ## Completed Tasks
 

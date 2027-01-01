@@ -7,6 +7,7 @@ This folder houses supporting documentation that does not need to live at the re
 - `CLAUDE.md` - Development guide and architecture documentation.
 - `DEPLOYMENT.md` - Deployment setup and SSL configuration.
 - `DOWNLOAD_IMAGES_README.md` - Image processing, download, and gallery management workflows.
+- `PHOTO_GALLERY_PACKAGE_PLAN.md` - Plan for sharing the photo gallery across three sites.
 - `completed-tasks.md` - Archived completed work and prior status notes.
 
 ## Quick Links
